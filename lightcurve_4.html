@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Light Curve Cadence Sampling</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600&family=Spectral:ital,wght@0,300;0,500;1,300&display=swap');
+
+  :root {
+    --bg: #0a0e1a;
+    --panel: #111827;
+    --border: #1e293b;
+    --text: #c9d1d9;
+    --text-dim: #6b7280;
+    --accent: #f59e0b;
+    --curve-true: #3b82f6;
+    --curve-sampled: #f59e0b;
+    --rv-true: #a78bfa;
+    --rv-sampled: #e879f9;
+    --obs-window: rgba(245, 158, 11, 0.06);
+    --grid: rgba(255,255,255,0.04);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Spectral', serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem;
+  }
+
+  h1 {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 300;
+    font-size: 1.4rem;
+    letter-spacing: 0.05em;
+    color: var(--text);
+    margin-bottom: 0.3rem;
+  }
+
+  .subtitle {
+    font-family: 'Spectral', serif;
+    font-style: italic;
+    font-weight: 300;
+    color: var(--text-dim);
+    font-size: 0.95rem;
+    margin-bottom: 2rem;
+  }
+
+  .chart-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    position: relative;
+  }
+
+  .chart-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 1rem;
+  }
+
+  canvas {
+    width: 100%;
+    display: block;
+    border-radius: 4px;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.2rem 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .control-group label {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 0.4rem;
+  }
+
+  .control-group input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    margin-bottom: 0.2rem;
+  }
+
+  .control-group .val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--accent);
+  }
+
+  .legend {
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    margin-top: 0.5rem;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+  }
+
+  .legend-swatch {
+    width: 18px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  .legend-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.2rem 1.5rem;
+  }
+
+  .stat-item .stat-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.3rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .stat-item .stat-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-top: 0.15rem;
+  }
+
+  .obs-window-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.55rem;
+    fill: var(--accent);
+    opacity: 0.5;
+  }
+
+  select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.3rem 0.5rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    width: 100%;
+  }
+
+  .section-divider {
+    border-top: 1px solid var(--border);
+    margin: 2rem 0 1.5rem;
+    padding-top: 1.5rem;
+  }
+
+  .section-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 300;
+    font-size: 1.15rem;
+    letter-spacing: 0.04em;
+    color: var(--text);
+    margin-bottom: 0.2rem;
+  }
+
+  .section-subtitle {
+    font-family: 'Spectral', serif;
+    font-style: italic;
+    font-weight: 300;
+    color: var(--text-dim);
+    font-size: 0.9rem;
+    margin-bottom: 1.5rem;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Light Curve Cadence Sampling</h1>
+  <p class="subtitle">How observing windows shape what we recover from periodic signals</p>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Signal Period</label>
+      <input type="range" id="period" min="0.1" max="30" step="0.01" value="2.2">
+      <span class="val" id="periodVal">2.20 d</span>
+    </div>
+    <div class="control-group">
+      <label>Obs Block Length</label>
+      <input type="range" id="obsBlock" min="0.25" max="12" step="0.01" value="5">
+      <span class="val" id="obsBlockVal">5 hr</span>
+    </div>
+    <div class="control-group">
+      <label>Gap Between Blocks</label>
+      <input type="range" id="gapBlock" min="0.25" max="23.75" step="0.01" value="19">
+      <span class="val" id="gapBlockVal">19 hr</span>
+    </div>
+    <div class="control-group">
+      <label>Sample Cadence</label>
+      <input type="range" id="cadence" min="1" max="120" step="0.01" value="60">
+      <span class="val" id="cadenceVal">60 min</span>
+    </div>
+    <div class="control-group">
+      <label>Total Baseline</label>
+      <input type="range" id="baseline" min="0.5" max="60" step="0.01" value="5">
+      <span class="val" id="baselineVal">5 d</span>
+    </div>
+    <div class="control-group">
+      <label>Signal Shape</label>
+      <select id="shape">
+        <option value="sine">Sinusoidal</option>
+        <option value="eclipsing">Eclipsing Binary</option>
+        <option value="cepheid">Cepheid-like</option>
+        <option value="transit">Transit</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="chart-panel">
+    <div class="chart-label">Time Series — True Signal &amp; Sampled Points</div>
+    <canvas id="tsCanvas" height="280"></canvas>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--curve-true)"></div> True signal</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--curve-sampled)"></div> Sampled points</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--obs-window); height:12px; width:18px; border:1px solid rgba(245,158,11,0.2)"></div> Obs window</div>
+    </div>
+  </div>
+
+  <div class="chart-panel">
+    <div class="chart-label">Phase-Folded Light Curve (on true period)</div>
+    <canvas id="phaseCanvas" height="240"></canvas>
+  </div>
+
+  <div class="stats">
+    <div class="stat-item"><div class="stat-val" id="statPoints">—</div><div class="stat-label">Sampled Points</div></div>
+    <div class="stat-item"><div class="stat-val" id="statCycles">—</div><div class="stat-label">Cycles Covered</div></div>
+    <div class="stat-item"><div class="stat-val" id="statPhaseCov">—</div><div class="stat-label">Phase Coverage</div></div>
+    <div class="stat-item"><div class="stat-val" id="statDuty">—</div><div class="stat-label">Duty Cycle</div></div>
+  </div>
+
+  <!-- RV SECTION -->
+  <div class="section-divider">
+    <div class="section-title">Radial Velocity Curves</div>
+    <p class="section-subtitle">Same cadence applied to spectroscopic observations</p>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>RV Shape</label>
+      <select id="rvShape">
+        <option value="circular">Circular orbit</option>
+        <option value="ecc_low">Eccentric (e=0.3)</option>
+        <option value="ecc_high">Eccentric (e=0.6)</option>
+        <option value="sb2">SB2 (circular)</option>
+        <option value="sb2_ecc">SB2 (e=0.3)</option>
+        <option value="rossiter">Rossiter–McLaughlin</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>K₁ (km/s)</label>
+      <input type="range" id="rvK1" min="1" max="300" step="0.5" value="50">
+      <span class="val" id="rvK1Val">50.0 km/s</span>
+    </div>
+    <div class="control-group">
+      <label>γ Systemic (km/s)</label>
+      <input type="range" id="rvGamma" min="-100" max="100" step="0.5" value="0">
+      <span class="val" id="rvGammaVal">0.0 km/s</span>
+    </div>
+    <div class="control-group">
+      <label>Mass Ratio q (SB2)</label>
+      <input type="range" id="rvQ" min="0.1" max="1.0" step="0.01" value="0.6">
+      <span class="val" id="rvQVal">0.60</span>
+    </div>
+    <div class="control-group">
+      <label>Phase Shift (φ₀)</label>
+      <input type="range" id="rvPhase0" min="0" max="1" step="0.01" value="0">
+      <span class="val" id="rvPhase0Val">0.00</span>
+    </div>
+  </div>
+
+  <div class="chart-panel">
+    <div class="chart-label">RV Time Series — True Curve &amp; Sampled Points</div>
+    <canvas id="rvTsCanvas" height="260"></canvas>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--rv-true)"></div> True RV (primary)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--rv-sampled)"></div> Sampled RV</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:#34d399"></div> True RV (secondary, SB2)</div>
+      <div class="legend-item"><div class="legend-swatch" style="background:var(--obs-window); height:12px; width:18px; border:1px solid rgba(245,158,11,0.2)"></div> Obs window</div>
+    </div>
+  </div>
+
+  <div class="chart-panel">
+    <div class="chart-label">Phase-Folded RV Curve (on true period)</div>
+    <canvas id="rvPhaseCanvas" height="240"></canvas>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+// Signal generators (phase 0..1 → normalized flux ~0..1)
+const signals = {
+  sine: ph => 0.5 + 0.45 * Math.sin(2 * Math.PI * ph),
+  eclipsing: ph => {
+    const p = ph % 1;
+    const dip1 = Math.exp(-((p - 0.0) ** 2) / (2 * 0.012)) + Math.exp(-((p - 1.0) ** 2) / (2 * 0.012));
+    const dip2 = Math.exp(-((p - 0.5) ** 2) / (2 * 0.008));
+    return 1.0 - 0.45 * dip1 - 0.2 * dip2;
+  },
+  cepheid: ph => {
+    const p = ph % 1;
+    // fast rise, slow decline
+    const rise = p < 0.15 ? Math.sin(p / 0.15 * Math.PI / 2) : 0;
+    const fall = p >= 0.15 ? Math.cos((p - 0.15) / 0.85 * Math.PI / 2) ** 1.5 : 0;
+    return 0.35 + 0.55 * (rise + fall);
+  },
+  transit: ph => {
+    const p = ph % 1;
+    const hw = 0.04;
+    if (p < hw || p > 1 - hw) {
+      const d = p < hw ? p : p - 1;
+      const ingress = 0.008;
+      const depth = 0.15;
+      if (Math.abs(d) > hw) return 1.0;
+      if (Math.abs(d) > hw - ingress) return 1.0 - depth * (hw - Math.abs(d)) / ingress;
+      return 1.0 - depth;
+    }
+    return 1.0;
+  }
+};
+
+function getParams() {
+  return {
+    period: +$('period').value,
+    obsBlock: +$('obsBlock').value,
+    gapBlock: +$('gapBlock').value,
+    cadence: +$('cadence').value / 60, // hours
+    baseline: +$('baseline').value,
+    shape: $('shape').value
+  };
+}
+
+function generateSamples(p) {
+  const times = [];
+  const cycleDuration = (p.obsBlock + p.gapBlock) / 24; // days
+  let t = 0;
+  const totalDays = p.baseline;
+  while (t < totalDays) {
+    const blockStart = t;
+    const blockEnd = Math.min(t + p.obsBlock / 24, totalDays);
+    let sampleT = blockStart;
+    while (sampleT <= blockEnd + 1e-9) {
+      if (sampleT <= totalDays) times.push(sampleT);
+      sampleT += p.cadence / 24;
+    }
+    t += cycleDuration;
+  }
+  return times;
+}
+
+function getObsWindows(p) {
+  const windows = [];
+  const cycleDuration = (p.obsBlock + p.gapBlock) / 24;
+  let t = 0;
+  while (t < p.baseline) {
+    windows.push([t, Math.min(t + p.obsBlock / 24, p.baseline)]);
+    t += cycleDuration;
+  }
+  return windows;
+}
+
+function draw() {
+  const p = getParams();
+  const sig = signals[p.shape];
+  const samples = generateSamples(p);
+  const windows = getObsWindows(p);
+
+  // Compute values
+  const trueT = [], trueY = [];
+  const dt = p.baseline / 2000;
+  for (let t = 0; t <= p.baseline; t += dt) {
+    trueT.push(t);
+    trueY.push(sig(t / p.period));
+  }
+  const sampY = samples.map(t => sig(t / p.period));
+
+  // Phase fold
+  const sampPhase = samples.map(t => ((t / p.period) % 1 + 1) % 1);
+
+  // Phase coverage
+  const phaseBins = 50;
+  const binHits = new Uint8Array(phaseBins);
+  sampPhase.forEach(ph => { binHits[Math.min(Math.floor(ph * phaseBins), phaseBins - 1)] = 1; });
+  const phaseCov = binHits.reduce((a, b) => a + b, 0) / phaseBins;
+
+  const dutyCycle = p.obsBlock / (p.obsBlock + p.gapBlock);
+
+  // Stats
+  $('statPoints').textContent = samples.length;
+  $('statCycles').textContent = (p.baseline / p.period).toFixed(1);
+  $('statPhaseCov').textContent = (phaseCov * 100).toFixed(0) + '%';
+  $('statDuty').textContent = (dutyCycle * 100).toFixed(0) + '%';
+
+  // ---- Draw time series ----
+  const tsC = $('tsCanvas');
+  const dpr = window.devicePixelRatio || 1;
+  const tsW = tsC.clientWidth;
+  const tsH = 280;
+  tsC.width = tsW * dpr;
+  tsC.height = tsH * dpr;
+  tsC.style.height = tsH + 'px';
+  const ctx = tsC.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const mL = 50, mR = 20, mT = 15, mB = 35;
+  const pw = tsW - mL - mR, ph2 = tsH - mT - mB;
+
+  // Find y range
+  const allY = [...trueY, ...sampY];
+  let yMin = Math.min(...allY), yMax = Math.max(...allY);
+  const yPad = (yMax - yMin) * 0.1 || 0.1;
+  yMin -= yPad; yMax += yPad;
+
+  const xScale = t => mL + (t / p.baseline) * pw;
+  const yScale = v => mT + (1 - (v - yMin) / (yMax - yMin)) * ph2;
+
+  // Obs windows
+  windows.forEach(([s, e]) => {
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.05)';
+    ctx.fillRect(xScale(s), mT, xScale(e) - xScale(s), ph2);
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.15)';
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(xScale(s), mT); ctx.lineTo(xScale(s), mT + ph2);
+    ctx.moveTo(xScale(e), mT); ctx.lineTo(xScale(e), mT + ph2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  for (let i = 0; i <= 5; i++) {
+    const yy = mT + (ph2 / 5) * i;
+    ctx.beginPath(); ctx.moveTo(mL, yy); ctx.lineTo(mL + pw, yy); ctx.stroke();
+  }
+
+  // True curve
+  ctx.strokeStyle = '#3b82f6';
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  trueT.forEach((t, i) => {
+    const x = xScale(t), y = yScale(trueY[i]);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Sampled points
+  samples.forEach((t, i) => {
+    const x = xScale(t), y = yScale(sampY[i]);
+    ctx.beginPath();
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245,158,11,0.3)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // Axes labels
+  ctx.fillStyle = '#6b7280';
+  ctx.font = '11px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  for (let d = 0; d <= p.baseline; d += Math.max(1, Math.floor(p.baseline / 8))) {
+    ctx.fillText(d + 'd', xScale(d), tsH - 8);
+  }
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const v = yMin + (yMax - yMin) * (i / 4);
+    ctx.fillText(v.toFixed(2), mL - 6, yScale(v) + 4);
+  }
+  ctx.save();
+  ctx.translate(12, mT + ph2 / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.fillText('Flux', 0, 0);
+  ctx.restore();
+  ctx.textAlign = 'center';
+  ctx.fillText('Time', mL + pw / 2, tsH - 2);
+
+  // ---- Draw phase plot ----
+  const phC = $('phaseCanvas');
+  const phW = phC.clientWidth;
+  const phH2 = 240;
+  phC.width = phW * dpr;
+  phC.height = phH2 * dpr;
+  phC.style.height = phH2 + 'px';
+  const ctx2 = phC.getContext('2d');
+  ctx2.scale(dpr, dpr);
+
+  const pw2 = phW - mL - mR, ph3 = phH2 - mT - mB;
+  const xScale2 = ph => mL + ph * pw2;
+  const yScale2 = v => mT + (1 - (v - yMin) / (yMax - yMin)) * ph3;
+
+  // Grid
+  ctx2.strokeStyle = 'rgba(255,255,255,0.04)';
+  for (let i = 0; i <= 5; i++) {
+    const yy = mT + (ph3 / 5) * i;
+    ctx2.beginPath(); ctx2.moveTo(mL, yy); ctx2.lineTo(mL + pw2, yy); ctx2.stroke();
+  }
+
+  // True phase curve
+  ctx2.strokeStyle = '#3b82f6';
+  ctx2.lineWidth = 1.5;
+  ctx2.globalAlpha = 0.5;
+  ctx2.beginPath();
+  for (let i = 0; i <= 500; i++) {
+    const ph = i / 500;
+    const x = xScale2(ph), y = yScale2(sig(ph));
+    i === 0 ? ctx2.moveTo(x, y) : ctx2.lineTo(x, y);
+  }
+  ctx2.stroke();
+  ctx2.globalAlpha = 1;
+
+  // Sampled phase points
+  sampPhase.forEach((ph, i) => {
+    const x = xScale2(ph), y = yScale2(sampY[i]);
+    ctx2.beginPath();
+    ctx2.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx2.fillStyle = '#f59e0b';
+    ctx2.fill();
+    ctx2.strokeStyle = 'rgba(245,158,11,0.3)';
+    ctx2.lineWidth = 1;
+    ctx2.stroke();
+  });
+
+  // Phase axis
+  ctx2.fillStyle = '#6b7280';
+  ctx2.font = '11px "JetBrains Mono", monospace';
+  ctx2.textAlign = 'center';
+  for (let p = 0; p <= 1; p += 0.2) {
+    ctx2.fillText(p.toFixed(1), xScale2(p), phH2 - 8);
+  }
+  ctx2.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const v = yMin + (yMax - yMin) * (i / 4);
+    ctx2.fillText(v.toFixed(2), mL - 6, yScale2(v) + 4);
+  }
+  ctx2.save();
+  ctx2.translate(12, mT + ph3 / 2);
+  ctx2.rotate(-Math.PI / 2);
+  ctx2.textAlign = 'center';
+  ctx2.fillText('Flux', 0, 0);
+  ctx2.restore();
+  ctx2.textAlign = 'center';
+  ctx2.fillText('Phase', mL + pw2 / 2, phH2 - 2);
+}
+
+// Wire up controls
+['period', 'obsBlock', 'gapBlock', 'cadence', 'baseline'].forEach(id => {
+  $(id).addEventListener('input', () => {
+    const v = $(id).value;
+    const labels = {
+      period: v => (+v).toFixed(2) + ' d',
+      obsBlock: v => (+v).toFixed(2) + ' hr',
+      gapBlock: v => (+v).toFixed(2) + ' hr',
+      cadence: v => (+v).toFixed(2) + ' min',
+      baseline: v => (+v).toFixed(2) + ' d'
+    };
+    $(id + 'Val').textContent = labels[id](v);
+    draw();
+    drawRV();
+  });
+});
+$('shape').addEventListener('change', draw);
+
+// RV controls
+['rvK1', 'rvGamma', 'rvQ', 'rvPhase0'].forEach(id => {
+  $(id).addEventListener('input', () => {
+    const v = $(id).value;
+    const labels = {
+      rvK1: v => (+v).toFixed(1) + ' km/s',
+      rvGamma: v => (+v).toFixed(1) + ' km/s',
+      rvQ: v => (+v).toFixed(2),
+      rvPhase0: v => (+v).toFixed(2)
+    };
+    $(id + 'Val').textContent = labels[id](v);
+    drawRV();
+  });
+});
+$('rvShape').addEventListener('change', drawRV);
+
+// --- RV curve models ---
+// Solve Kepler's equation M = E - e*sin(E) via Newton's method
+function solveKepler(M, e) {
+  let E = M;
+  for (let i = 0; i < 20; i++) {
+    const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    E -= dE;
+    if (Math.abs(dE) < 1e-10) break;
+  }
+  return E;
+}
+
+// True anomaly from mean anomaly and eccentricity
+function trueAnomaly(M, e) {
+  const E = solveKepler(M, e);
+  return 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
+}
+
+// RV for one component: K * (cos(ν + ω) + e*cos(ω)) + γ
+function rvKeplerian(phase, K, e, omega, gamma) {
+  const M = 2 * Math.PI * phase;
+  const nu = trueAnomaly(M, e);
+  return gamma + K * (Math.cos(nu + omega) + e * Math.cos(omega));
+}
+
+function getRVParams() {
+  return {
+    shape: $('rvShape').value,
+    K1: +$('rvK1').value,
+    gamma: +$('rvGamma').value,
+    q: +$('rvQ').value,
+    phase0: +$('rvPhase0').value
+  };
+}
+
+// Returns {primary: rv, secondary: rv|null} for a given phase
+function rvModel(phase, rp) {
+  const omega = Math.PI / 2; // argument of periastron
+  phase = ((phase - rp.phase0) % 1 + 1) % 1; // apply phase shift
+  let primary, secondary = null;
+  switch (rp.shape) {
+    case 'circular':
+      primary = rp.gamma + rp.K1 * Math.sin(2 * Math.PI * phase);
+      break;
+    case 'ecc_low':
+      primary = rvKeplerian(phase, rp.K1, 0.3, omega, rp.gamma);
+      break;
+    case 'ecc_high':
+      primary = rvKeplerian(phase, rp.K1, 0.6, omega, rp.gamma);
+      break;
+    case 'sb2':
+      primary = rp.gamma + rp.K1 * Math.sin(2 * Math.PI * phase);
+      secondary = rp.gamma - (rp.K1 / rp.q) * Math.sin(2 * Math.PI * phase);
+      break;
+    case 'sb2_ecc':
+      primary = rvKeplerian(phase, rp.K1, 0.3, omega, rp.gamma);
+      secondary = rvKeplerian(phase, -rp.K1 / rp.q, 0.3, omega, rp.gamma);
+      break;
+    case 'rossiter': {
+      // Base circular orbit + RM anomaly near phase 0
+      const base = rp.K1 * Math.sin(2 * Math.PI * phase);
+      const p = ((phase % 1) + 1) % 1;
+      const hw = 0.04;
+      let rm = 0;
+      if (p < hw || p > 1 - hw) {
+        const d = p < hw ? p : p - 1;
+        // RM effect: sinusoidal bump during transit
+        rm = 0.3 * rp.K1 * Math.sin(d / hw * Math.PI);
+      }
+      primary = rp.gamma + base + rm;
+      break;
+    }
+  }
+  return { primary, secondary };
+}
+
+function drawRV() {
+  const p = getParams();
+  const rp = getRVParams();
+  const samples = generateSamples(p);
+  const windows = getObsWindows(p);
+
+  // True RV curves
+  const trueT = [], truePri = [], trueSec = [];
+  const dt = p.baseline / 2000;
+  for (let t = 0; t <= p.baseline; t += dt) {
+    trueT.push(t);
+    const rv = rvModel(t / p.period, rp);
+    truePri.push(rv.primary);
+    trueSec.push(rv.secondary);
+  }
+  const hasSec = trueSec[0] !== null;
+
+  // Sampled RV
+  const sampPri = [], sampSec = [];
+  samples.forEach(t => {
+    const rv = rvModel(t / p.period, rp);
+    sampPri.push(rv.primary);
+    sampSec.push(rv.secondary);
+  });
+
+  // Phase fold
+  const sampPhase = samples.map(t => ((t / p.period) % 1 + 1) % 1);
+
+  // Y range
+  const allRV = [...truePri, ...sampPri];
+  if (hasSec) allRV.push(...trueSec.filter(v => v !== null), ...sampSec.filter(v => v !== null));
+  let rvMin = Math.min(...allRV), rvMax = Math.max(...allRV);
+  const rvPad = (rvMax - rvMin) * 0.12 || 10;
+  rvMin -= rvPad; rvMax += rvPad;
+
+  const dpr = window.devicePixelRatio || 1;
+  const mL = 58, mR = 20, mT = 15, mB = 35;
+
+  // ---- RV Time Series ----
+  const c1 = $('rvTsCanvas');
+  const w1 = c1.clientWidth, h1 = 260;
+  c1.width = w1 * dpr; c1.height = h1 * dpr;
+  c1.style.height = h1 + 'px';
+  const g1 = c1.getContext('2d');
+  g1.scale(dpr, dpr);
+  const pw1 = w1 - mL - mR, ph1 = h1 - mT - mB;
+  const xS1 = t => mL + (t / p.baseline) * pw1;
+  const yS1 = v => mT + (1 - (v - rvMin) / (rvMax - rvMin)) * ph1;
+
+  // Obs windows
+  windows.forEach(([s, e]) => {
+    g1.fillStyle = 'rgba(245,158,11,0.05)';
+    g1.fillRect(xS1(s), mT, xS1(e) - xS1(s), ph1);
+    g1.strokeStyle = 'rgba(245,158,11,0.15)';
+    g1.setLineDash([3, 3]);
+    g1.beginPath();
+    g1.moveTo(xS1(s), mT); g1.lineTo(xS1(s), mT + ph1);
+    g1.moveTo(xS1(e), mT); g1.lineTo(xS1(e), mT + ph1);
+    g1.stroke();
+    g1.setLineDash([]);
+  });
+
+  // Grid + zero line
+  g1.strokeStyle = 'rgba(255,255,255,0.04)';
+  for (let i = 0; i <= 5; i++) {
+    const yy = mT + (ph1 / 5) * i;
+    g1.beginPath(); g1.moveTo(mL, yy); g1.lineTo(mL + pw1, yy); g1.stroke();
+  }
+  // γ line
+  g1.strokeStyle = 'rgba(255,255,255,0.1)';
+  g1.setLineDash([5, 5]);
+  g1.beginPath(); g1.moveTo(mL, yS1(rp.gamma)); g1.lineTo(mL + pw1, yS1(rp.gamma)); g1.stroke();
+  g1.setLineDash([]);
+
+  // True primary
+  g1.strokeStyle = '#a78bfa'; g1.lineWidth = 1.5; g1.globalAlpha = 0.7;
+  g1.beginPath();
+  trueT.forEach((t, i) => { const x = xS1(t), y = yS1(truePri[i]); i === 0 ? g1.moveTo(x, y) : g1.lineTo(x, y); });
+  g1.stroke();
+
+  // True secondary
+  if (hasSec) {
+    g1.strokeStyle = '#34d399'; g1.lineWidth = 1.5;
+    g1.beginPath();
+    trueT.forEach((t, i) => { const x = xS1(t), y = yS1(trueSec[i]); i === 0 ? g1.moveTo(x, y) : g1.lineTo(x, y); });
+    g1.stroke();
+  }
+  g1.globalAlpha = 1;
+
+  // Sampled primary
+  samples.forEach((t, i) => {
+    g1.beginPath(); g1.arc(xS1(t), yS1(sampPri[i]), 3.5, 0, Math.PI * 2);
+    g1.fillStyle = '#e879f9'; g1.fill();
+    g1.strokeStyle = 'rgba(232,121,249,0.3)'; g1.lineWidth = 1; g1.stroke();
+  });
+  // Sampled secondary
+  if (hasSec) {
+    samples.forEach((t, i) => {
+      if (sampSec[i] === null) return;
+      g1.beginPath(); g1.arc(xS1(t), yS1(sampSec[i]), 3, 0, Math.PI * 2);
+      g1.fillStyle = '#6ee7b7'; g1.fill();
+      g1.strokeStyle = 'rgba(110,231,183,0.3)'; g1.lineWidth = 1; g1.stroke();
+    });
+  }
+
+  // Axes
+  g1.fillStyle = '#6b7280'; g1.font = '11px "JetBrains Mono", monospace';
+  g1.textAlign = 'center';
+  for (let d = 0; d <= p.baseline; d += Math.max(1, Math.floor(p.baseline / 8))) {
+    g1.fillText(d + 'd', xS1(d), h1 - 8);
+  }
+  g1.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const v = rvMin + (rvMax - rvMin) * (i / 4);
+    g1.fillText(v.toFixed(0), mL - 6, yS1(v) + 4);
+  }
+  g1.save(); g1.translate(12, mT + ph1 / 2); g1.rotate(-Math.PI / 2);
+  g1.textAlign = 'center'; g1.fillText('RV (km/s)', 0, 0); g1.restore();
+  g1.textAlign = 'center'; g1.fillText('Time', mL + pw1 / 2, h1 - 2);
+
+  // ---- RV Phase plot ----
+  const c2 = $('rvPhaseCanvas');
+  const w2 = c2.clientWidth, h2 = 240;
+  c2.width = w2 * dpr; c2.height = h2 * dpr;
+  c2.style.height = h2 + 'px';
+  const g2 = c2.getContext('2d');
+  g2.scale(dpr, dpr);
+  const pw2r = w2 - mL - mR, ph2r = h2 - mT - mB;
+  const xS2 = ph => mL + ph * pw2r;
+  const yS2 = v => mT + (1 - (v - rvMin) / (rvMax - rvMin)) * ph2r;
+
+  // Grid
+  g2.strokeStyle = 'rgba(255,255,255,0.04)';
+  for (let i = 0; i <= 5; i++) {
+    const yy = mT + (ph2r / 5) * i;
+    g2.beginPath(); g2.moveTo(mL, yy); g2.lineTo(mL + pw2r, yy); g2.stroke();
+  }
+  // γ line
+  g2.strokeStyle = 'rgba(255,255,255,0.1)';
+  g2.setLineDash([5, 5]);
+  g2.beginPath(); g2.moveTo(mL, yS2(rp.gamma)); g2.lineTo(mL + pw2r, yS2(rp.gamma)); g2.stroke();
+  g2.setLineDash([]);
+
+  // True phase RV primary
+  g2.strokeStyle = '#a78bfa'; g2.lineWidth = 1.5; g2.globalAlpha = 0.5;
+  g2.beginPath();
+  for (let i = 0; i <= 500; i++) {
+    const ph = i / 500;
+    const rv = rvModel(ph, rp);
+    const x = xS2(ph), y = yS2(rv.primary);
+    i === 0 ? g2.moveTo(x, y) : g2.lineTo(x, y);
+  }
+  g2.stroke();
+  if (hasSec) {
+    g2.strokeStyle = '#34d399';
+    g2.beginPath();
+    for (let i = 0; i <= 500; i++) {
+      const ph = i / 500;
+      const rv = rvModel(ph, rp);
+      const x = xS2(ph), y = yS2(rv.secondary);
+      i === 0 ? g2.moveTo(x, y) : g2.lineTo(x, y);
+    }
+    g2.stroke();
+  }
+  g2.globalAlpha = 1;
+
+  // Sampled phase points primary
+  sampPhase.forEach((ph, i) => {
+    g2.beginPath(); g2.arc(xS2(ph), yS2(sampPri[i]), 3.5, 0, Math.PI * 2);
+    g2.fillStyle = '#e879f9'; g2.fill();
+    g2.strokeStyle = 'rgba(232,121,249,0.3)'; g2.lineWidth = 1; g2.stroke();
+  });
+  if (hasSec) {
+    sampPhase.forEach((ph, i) => {
+      if (sampSec[i] === null) return;
+      g2.beginPath(); g2.arc(xS2(ph), yS2(sampSec[i]), 3, 0, Math.PI * 2);
+      g2.fillStyle = '#6ee7b7'; g2.fill();
+      g2.strokeStyle = 'rgba(110,231,183,0.3)'; g2.lineWidth = 1; g2.stroke();
+    });
+  }
+
+  // Axes
+  g2.fillStyle = '#6b7280'; g2.font = '11px "JetBrains Mono", monospace';
+  g2.textAlign = 'center';
+  for (let pp = 0; pp <= 1; pp += 0.2) g2.fillText(pp.toFixed(1), xS2(pp), h2 - 8);
+  g2.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const v = rvMin + (rvMax - rvMin) * (i / 4);
+    g2.fillText(v.toFixed(0), mL - 6, yS2(v) + 4);
+  }
+  g2.save(); g2.translate(12, mT + ph2r / 2); g2.rotate(-Math.PI / 2);
+  g2.textAlign = 'center'; g2.fillText('RV (km/s)', 0, 0); g2.restore();
+  g2.textAlign = 'center'; g2.fillText('Phase', mL + pw2r / 2, h2 - 2);
+}
+
+window.addEventListener('resize', () => { draw(); drawRV(); });
+draw();
+drawRV();
+</script>
+</body>
+</html>
